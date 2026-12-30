@@ -8,13 +8,36 @@ import socket
 import struct
 
 
+def validate_host(host):
+    """Return a normalized hostname or raise ValueError for unsafe/invalid input."""
+    if not isinstance(host, str):
+        raise ValueError("hostname must be a string")
+    name = host.strip().rstrip(".")
+    if not name:
+        raise ValueError("hostname is empty")
+    if len(name) > 253:
+        raise ValueError("hostname is longer than 253 characters")
+    labels = name.split(".")
+    for label in labels:
+        if not label or len(label) > 63:
+            raise ValueError("invalid hostname label length")
+        if label.startswith("-") or label.endswith("-"):
+            raise ValueError("hostname label starts or ends with a hyphen")
+        if not all(ch.isascii() and (ch.isalnum() or ch == "-") for ch in label):
+            raise ValueError("hostname contains invalid characters")
+    return name
+
+
 def build_query(host, qid=None):
     """Return (query_id, packet_bytes) for an A-record question."""
+    name = validate_host(host)
     if qid is None:
         qid = random.randint(0, 0xFFFF)
+    if not 0 <= qid <= 0xFFFF:
+        raise ValueError("query id is outside 0..65535")
     # flags 0x0100 = standard query, recursion desired; 1 question
     header = struct.pack("!HHHHHH", qid, 0x0100, 1, 0, 0, 0)
-    qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in host.strip(".").split(".")) + b"\x00"
+    qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in name.split(".")) + b"\x00"
     return qid, header + qname + struct.pack("!HH", 1, 1)  # QTYPE=A, QCLASS=IN
 
 

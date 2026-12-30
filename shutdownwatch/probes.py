@@ -80,13 +80,22 @@ def probe(host, control_dns="8.8.8.8", timeout=5.0):
 
     # 5. HTTP request over the already-open TLS socket
     t = time.monotonic()
+    conn = http.client.HTTPSConnection(host, timeout=timeout)
     try:
-        conn = http.client.HTTPSConnection(host, timeout=timeout)
         conn.sock = tls
         conn.request("HEAD", "/", headers={"User-Agent": "shutdown-watch/0.1 (CN course project)"})
         r.http_status = conn.getresponse().status
         r.http_ms = _ms(t)
-        conn.close()
     except (OSError, http.client.HTTPException) as e:
         r.http_error = type(e).__name__
+    finally:
+        # Close both the HTTP connection and the wrapped TLS socket on every path,
+        # including a failed request or response parse.
+        try:
+            conn.close()
+        finally:
+            try:
+                tls.close()
+            except OSError:
+                pass
     return r
