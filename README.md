@@ -1,122 +1,88 @@
-# shutdown-watch 📡
+# shutdown-watch
 
-A Computer Networks research & engineering project exploring **internet shutdowns and censorship during civil protests in India**.
+A Computer Networks research and engineering project exploring **internet shutdowns and censorship during civil protests in India**, approached from two angles:
 
-India has recorded more government-ordered internet shutdowns than any other country in recent years, often during civil unrest, protests, and regional tensions. This project approaches the phenomenon from a computer networking angle:
-1. **Detection**: *How can we distinguish targeted service blocking from general network degradation or total blackouts?*
-2. **Resilience**: *When cellular and broadband networks go dark, how can citizens continue exchanging critical messages via peer-to-peer ad-hoc meshes?*
+1. **Detection:** how can targeted service blocking be distinguished from general network degradation or a total blackout?
+2. **Resilience:** when cellular and broadband networks go dark, how can people keep exchanging messages through peer-to-peer ad-hoc meshes?
 
-Zero external dependencies — built entirely on the Python Standard Library and native Web standards.
+Zero external dependencies: built with the Python standard library and native web standards.
 
----
+**Live dashboard:** https://shivamraghuvanshi2006.github.io/shutdown-watch/ (or open `docs/index.html` locally in a browser).
 
-## 🎨 Interactive Live Dashboard
+![Shutdown Watch interface](docs/screenshots/hero_dashboard.png)
 
-Explore the research interactive web dashboard, live protocol diagnostics, and animated delay-tolerant mesh simulator:
+## 1. Layer-by-layer blocking detector (`scan`)
 
-👉 **[Launch Interactive Web Interface](https://shivamraghuvanshi2006.github.io/shutdown-watch/)** *(or open `docs/index.html` locally in any browser)*
+The scanner probes each target sequentially across the network stack and records where connectivity breaks:
 
-### Interface Preview
+![Layer detection pipeline](docs/screenshots/layer_detection.png)
 
-![Shutdown Watch Interface](docs/screenshots/hero_dashboard.png)
-
-*Hand-sketched investigation dashboard detailing the 4-layer inspection pipeline, incident timeline, and peer-to-peer transmission simulator.*
-
----
-
-## 1. 🔍 Layer-by-Layer Blocking Detector (`scan`)
-
-Probes targets sequentially across the network stack and reports the exact layer where connectivity breaks down:
-
-![Layer Detection Pipeline](docs/screenshots/layer_detection.png)
-
-| Layer | Diagnostic Probe | Failure Signature & Classification |
+| Layer | Probe | Failure signature and classification |
 |---|---|---|
-| **DNS** | OS resolver vs. RFC 1035 UDP client query to control resolver (`8.8.8.8:53`) | `NXDOMAIN`, bogus redirection, or RFC 1918 private IP locally -> `dns_tampering` |
-| **TCP** | 3-way handshake to port 443 with configurable timeout | Handshake timeout or `RST` -> `tcp_blocked` |
-| **TLS** | ClientHello with SNI matching target domain | Connection reset during handshake -> `tls_interference` |
-| **HTTP** | `HEAD /` with standard HTTP headers | Status `451 Unavailable For Legal Reasons` or ISP block page -> `http_blocked` |
+| **DNS** | OS resolver vs. RFC 1035 UDP query to a control resolver (`8.8.8.8:53`) | `NXDOMAIN` or bogus/private answer locally where the control resolver succeeds -> `dns_tampering` |
+| **TCP** | 3-way handshake to port 443 with configurable timeout | Handshake timeout or reset -> `tcp_blocked` |
+| **TLS** | ClientHello with SNI matching the target hostname | Connection reset during the handshake -> `tls_interference` |
+| **HTTP** | `HEAD /` with standard headers | Status `451` or a failed HTTP exchange over a working TLS session -> `http_blocked` |
 
-> **Outage Classification**: If the overwhelming majority of targets fail simultaneously at DNS or TCP, the engine classifies the incident as a `likely_outage` (indicative of full network shutdown or backhaul cut), rather than selective censorship.
+If almost every target fails together at DNS or TCP, `summarize()` classifies the incident as a `likely_outage` rather than selective censorship.
 
-### Usage
 ```bash
-# Run scan against targets list and export results
 python -m shutdownwatch scan --targets data/targets.txt --out results.json
 ```
 
----
+## 2. Delay-tolerant mesh simulator (`mesh`)
 
-## 2. 📱 Delay-Tolerant Mesh Simulator (`mesh`)
+When telecommunication infrastructure is severed, phones can communicate over short-range radio using store-carry-and-forward delay-tolerant networking. The simulator moves nodes with a bounded random walk and compares:
 
-When telecommunication infrastructure is severed, smartphones can communicate over short-range radio (Bluetooth LE / Wi-Fi Direct) using **Store-Carry-and-Forward** delay-tolerant networking (DTN).
-
-![Mesh Simulator](docs/screenshots/mesh_simulator.png)
-
-The built-in simulator tests node mobility and compares routing strategies:
-- **Direct Delivery**: Messages are only delivered when the source physically encounters the destination.
-- **Epidemic Routing**: Nodes opportunistically replicate messages to every encountering peer, flooding the network to minimize delivery time.
+- **Direct delivery:** messages are delivered only when the source physically meets the destination.
+- **Epidemic routing:** nodes replicate messages to every peer they encounter.
 
 ```bash
-# Run simulation with 30 nodes and fixed random seed
 python -m shutdownwatch mesh --nodes 30 --seed 1
 ```
 
-### Empirical Findings
-Across 30 nodes over 300 timesteps (10 messages):
-- **Direct Delivery**: 50% delivery rate, high latency (~72 steps), minimal resource footprint (5 total transmissions).
-- **Epidemic Routing**: 100% delivery rate, low latency (~11 steps), at the cost of ~290 transmissions.
+Verified output for the default 30-node, 300-step, 10-message run (`--seed 1`):
 
-*Trade-off takeaway: Epidemic routing guarantees resilient delivery during crises, but requires replication limits (hop limits/time-to-live) to conserve battery and radio spectrum.*
+| Mode | Delivery ratio | Average latency | Transmissions |
+|---|---:|---:|---:|
+| Direct | 0.50 | 72.0 steps | 5 |
+| Epidemic | 1.00 | 11.0 steps | 290 |
 
----
+Epidemic routing delivers more reliably and faster, at the cost of far more transmissions. The `ttl` parameter (default: full simulation length) bounds how long messages circulate.
 
-## 🧪 Testing
+![Mesh simulator](docs/screenshots/mesh_simulator.png)
 
-The test suite runs against synthetic sockets and mocked responses:
+## Tests
+
+Requires Python 3.8+ (no third-party packages).
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-All 12 test suites covering DNS serialization, classification rules, and mesh convergence pass cleanly.
+The suite contains **27 tests** covering DNS packet parsing, hostname validation, probe socket cleanup, classification rules, mesh simulation defaults and validation, and CLI error handling. Tests use synthetic packets and mocks so they run offline.
 
----
+## Project layout
 
-## 🧭 Project Architecture
-
-```
-shutdown-watch/
-├── data/
-│   └── targets.txt              # Sample target domains
-├── docs/
-│   ├── index.html               # Interactive visual dashboard & mesh canvas
-│   ├── REPORT.md                # Comprehensive project report & methodology
-│   └── screenshots/             # Visual documentation
-├── shutdownwatch/
-│   ├── __init__.py
-│   ├── __main__.py              # Entrypoint
-│   ├── analyze.py               # Incident classification logic
-│   ├── cli.py                   # Command-line interface
-│   ├── dns_client.py            # Pure Python RFC 1035 DNS parser & client
-│   ├── mesh_sim.py              # Delay-tolerant network simulation engine
-│   └── probes.py                # Multi-layer socket & HTTP probes
-├── tests/
-│   └── test_shutdownwatch.py    # Unit tests
-├── LICENSE                      # MIT License
-└── README.md
+```text
+shutdownwatch/
+  analyze.py       # Pure classification logic
+  cli.py           # Command-line interface
+  dns_client.py    # RFC 1035 DNS query builder and response parser
+  mesh_sim.py      # Delay-tolerant network simulator
+  probes.py        # DNS/TCP/TLS/HTTP probes
+data/targets.txt   # Sample target domains
+docs/              # Dashboard, report, screenshots
+tests/             # unittest suite
 ```
 
----
+## Limitations
 
-## 🔬 Limitations & Real-world Considerations
+- **Single vantage point:** a local scan cannot by itself rule out local Wi-Fi or ISP faults. Platforms such as OONI aggregate measurements from many vantage points.
+- **Mobility model:** the simulator uses a 2D bounded random walk, not clustered crowd dynamics.
+- **Responsible testing:** probes only make ordinary connections to public endpoints and generate no disruptive traffic. Check local law and get consent before running measurements on networks you do not own.
+- **Static demo data:** the dashboard's screenshots and report describe the model; run the CLI locally for real measurements.
 
-- **Single Vantage Point**: Real censorship measurement platforms (such as OONI or Censored Planet) aggregate telemetry from distributed nodes to rule out local Wi-Fi / ISP failures.
-- **Mobility Model**: The simulator employs 2D bounded random walk; actual protest and crowd dynamics follow clustered social mobility patterns.
-- **Responsible Testing**: Probes only connect to lawful, publicly available domain endpoints without generating disruptive traffic.
-
----
-
-## 📄 License
+## License
 
 MIT License. See [LICENSE](LICENSE) for details.

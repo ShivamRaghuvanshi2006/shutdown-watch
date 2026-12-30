@@ -17,7 +17,26 @@ class Node:
 
 
 def simulate(n_nodes=30, area=100.0, radius=15.0, steps=300, n_msgs=10,
-             ttl=200, mode="epidemic", seed=1, step_size=5.0):
+             ttl=None, mode="epidemic", seed=1, step_size=5.0):
+    """Run one store-carry-and-forward simulation.
+
+    ttl defaults to the full simulation length so a 300-step run is not
+    silently cut off at an unrelated default.
+    """
+    if mode not in ("direct", "epidemic"):
+        raise ValueError("mode must be 'direct' or 'epidemic'")
+    if not isinstance(n_nodes, int) or n_nodes < 2:
+        raise ValueError("n_nodes must be an integer of at least 2")
+    if not isinstance(n_msgs, int) or n_msgs < 1:
+        raise ValueError("n_msgs must be a positive integer")
+    if not isinstance(steps, int) or steps < 1:
+        raise ValueError("steps must be a positive integer")
+    if ttl is None:
+        ttl = steps
+    if not isinstance(ttl, int) or ttl < 1:
+        raise ValueError("ttl must be a positive integer")
+    if area <= 0 or radius <= 0 or step_size < 0:
+        raise ValueError("area and radius must be positive and step_size cannot be negative")
     rng = random.Random(seed)
     nodes = [Node(i, rng.uniform(0, area), rng.uniform(0, area)) for i in range(n_nodes)]
     msgs = {}

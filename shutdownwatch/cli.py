@@ -6,19 +6,28 @@ from . import analyze, mesh_sim, probes
 
 
 def cmd_scan(args):
-    with open(args.targets) as f:
-        hosts = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    try:
+        with open(args.targets, encoding="utf-8") as f:
+            hosts = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    except OSError as e:
+        raise SystemExit(f"Could not read targets file '{args.targets}': {e}")
     results = []
     for h in hosts:
+        if not h.isascii() or any(ch.isspace() for ch in h):
+            print(f"Skipping invalid target: {h!r}")
+            continue
         r = probes.probe(h, control_dns=args.control_dns, timeout=args.timeout)
         results.append(r)
         print(f"{h:28} {analyze.classify(r)}")
     overall, verdicts = analyze.summarize(results)
     print(f"\noverall: {overall}")
     if args.out:
-        with open(args.out, "w") as f:
-            json.dump({"overall": overall, "verdicts": verdicts,
-                       "raw": [asdict(r) for r in results]}, f, indent=2)
+        try:
+            with open(args.out, "w", encoding="utf-8") as f:
+                json.dump({"overall": overall, "verdicts": verdicts,
+                           "raw": [asdict(r) for r in results]}, f, indent=2)
+        except OSError as e:
+            raise SystemExit(f"Could not write output file '{args.out}': {e}")
         print(f"saved {args.out}")
 
 
@@ -49,4 +58,7 @@ def main(argv=None):
     m.set_defaults(func=cmd_mesh)
 
     args = p.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except ValueError as e:
+        raise SystemExit(f"error: {e}")
